@@ -7,6 +7,7 @@ from statsmodels.formula.api import ols
 from statsmodels.stats.multicomp import pairwise_tukeyhsd
 from scipy.stats import ttest_ind
 import os
+from matplotlib.ticker import MaxNLocator
 
 
 def anova_and_tukey_stats(df: pd.DataFrame,
@@ -78,7 +79,7 @@ def anova_and_tukey_stats(df: pd.DataFrame,
 
             # Run ANOVA
             anova = ols(f'{y} ~ C({x})', data=df).fit()
-            anova_results = sm.stats.anova_lm(anova, typ=2)
+            anova_results = sm.stats.anova_lm(anova, typ=3)
             tukey_results = pairwise_tukeyhsd(endog=df[y], groups=df[x], alpha=alpha)
             tukey_df = pd.DataFrame(data=tukey_results.summary().data[1:], columns=tukey_results.summary().data[0])
 
@@ -250,12 +251,91 @@ def plot_single_boxplot(data: pd.DataFrame,
     plt.ylabel(f"{y_formatted}")
     plt.legend(title=f"{hue_formatted}", loc='upper right', bbox_to_anchor=(1, 0.95))
     plt.grid(axis='y', linestyle='--', alpha=0.7)
+    plt.xticks(rotation=30, ha='right')
 
     if savefig:
         filepath = os.path.join(filepath, f"boxplot_{y}_{x}.png")
         plt.savefig(filepath, dpi=dpi)
     else:
         plt.show()
+
+
+def plot_overlaid_histograms(data1: pd.DataFrame,
+                             data2: pd.DataFrame,
+                             column: str,
+                             units: str = None,
+                             savefig: bool = False,
+                             filepath: str = None,
+                             dpi: int = 300,
+                             bins: int = 10):
+    """
+    Overlaid histograms: Proportions mathematically matched to the Gantt Chart.
+    """
+    # 1. Standard strings to prevent TeX parser crashes
+    label_exp1 = r"$\mathit{Exp.\ \#1}$"
+    label_exp2 = r"$\mathit{Exp.\ \#2}$"
+    mean_label1 = r"Mean $\mathit{Exp.\ \#1}$"
+    mean_label2 = r"Mean $\mathit{Exp.\ \#2}$"
+
+    # 2. MATCHED PHYSICAL DIMENSIONS
+    FIG_WIDTH = 28  # Matches Gantt FIG_WIDTH
+    FONT_SIZE = 60  # Matches Gantt FONT_SIZE
+    fig, ax = plt.subplots(figsize=(22, FIG_WIDTH)) # Square at 28" scale
+
+    fig.subplots_adjust(
+        left=0.12,
+        right=0.98,
+        bottom=0.14,
+        top=0.95
+    )
+
+
+    # Data processing
+    combined = pd.concat([data1[column], data2[column]]).dropna()
+    bin_edges = np.histogram_bin_edges(combined, bins=bins)
+    x1, x2 = data1[column].dropna(), data2[column].dropna()
+    mean1, mean2 = x1.mean(), x2.mean()
+
+    # 3. MATCHED LINEWEIGHTS
+    # We use linewidth=8-12 to match the 'weight' of the Gantt task bars
+    ax.hist(x1, bins=bin_edges, color='#ec734e', edgecolor='none',
+            alpha=0.6, label=label_exp1, zorder=2)
+    ax.hist(x2, bins=bin_edges, color='#4f7894', edgecolor='none',
+            alpha=0.6, label=label_exp2, zorder=1)
+
+    ax.axvline(mean1, color='#e64a19', linestyle='--', linewidth=10,
+               label=mean_label1, zorder=3)
+    ax.axvline(mean2, color='#4a235a', linestyle='--', linewidth=10,
+               label=mean_label2, zorder=4)
+
+    # 4. MATCHED TYPOGRAPHY
+    # We use the same FONT_SIZE and scaled padding
+    ax.set_xlabel(f"{column.replace('_', ' ')} ({units})" if units else column.replace('_', ' '),
+                  fontsize=FONT_SIZE, labelpad=50)
+    ax.set_ylabel("Number of plants", fontsize=FONT_SIZE, labelpad=50)
+
+    # Matched tick dimensions from the Gantt axis logic
+    ax.tick_params(axis='both', which='major', labelsize=FONT_SIZE, length=20, width=3, pad=15)
+
+    # 5. LEGEND WITH ITALIC PROPERTY
+    # This delivers the italic look without the math-parser error
+    # ax.legend(loc='upper right', frameon=False,
+    #           prop={'size': FONT_SIZE})
+
+    ax.grid(False)
+    for spine in ax.spines.values():
+        spine.set_linewidth(3)
+
+    # Using the same high-pad tight_layout logic
+    plt.tight_layout(pad=3.0)
+
+    if savefig:
+        if not filepath: filepath = f"histogram_{column}.png"
+        plt.savefig(filepath, dpi=dpi)
+        plt.close()
+    else:
+        plt.show()
+
 
 
 def plot_paired_histograms(data1: pd.DataFrame,
@@ -287,21 +367,22 @@ def plot_paired_histograms(data1: pd.DataFrame,
     # First experiment
     plt.subplot(1, 2, 1)
     plt.hist(data1[column], bins=10, color='skyblue', edgecolor='black', alpha=0.7)
-    plt.title(f"Histogram of the {column_formatted} (Exp. #1)")
-    plt.xlabel(f"{column_formatted}")
-    plt.ylabel("Frequency")
+    plt.title(f"Fruit count distribution (Exp. #1)")
+    plt.xlabel(f"Fruit count (fruit/plant)")
+    plt.ylabel("Number of plants")
     plt.grid(axis='y', linestyle='--', alpha=0.7)
+    plt.ylim([0, 16])
+    # plt.xlim([0, 1400])
 
     # Second experiment
     plt.subplot(1, 2, 2)
     plt.hist(data2[column], bins=10, color='salmon', edgecolor='black', alpha=0.7)
-    plt.title(f"Histogram of the {column_formatted} (Exp. #2)")
-    if units:
-        plt.xlabel(f"{column_formatted}")
-    else:
-        plt.xlabel(f"{column_formatted}")
-    plt.ylabel("Frequency")
+    plt.title(f"Fruit count distribution (Exp. #2)")
+    plt.xlabel(f"Fruit count (fruit/plant)")
+    plt.ylabel("Number of plants")
     plt.grid(axis='y', linestyle='--', alpha=0.7)
+    plt.ylim([0, 16])
+    # plt.xlim([0, 1400])
 
     plt.tight_layout()
     if savefig:
@@ -618,43 +699,134 @@ def plot_scatter_with_quartiles(data1: pd.DataFrame,
     :param dpi: The resolution for saving the figure
     """
 
+    plt.rcParams.update({
+        'font.size': 28,  # base text
+        'axes.titlesize': 28,
+        'axes.labelsize': 28,
+        'xtick.labelsize': 28,
+        'ytick.labelsize': 28,
+        'legend.fontsize': 28,
+        'legend.title_fontsize': 28,
+    })
+    plt.rcParams.update({
+        # ---- lines ----
+        'lines.linewidth': 2.8,
+        'lines.markersize': 9,
+
+        # ---- axes ----
+        'axes.linewidth': 2.5,  # axis spines
+        'axes.titlepad': 18,
+        'axes.labelpad': 14,
+
+        # ---- ticks ----
+        'xtick.major.width': 2.2,
+        'ytick.major.width': 2.2,
+        'xtick.major.size': 8,
+        'ytick.major.size': 8,
+        'xtick.minor.width': 1.8,
+        'ytick.minor.width': 1.8,
+        'xtick.minor.size': 5,
+        'ytick.minor.size': 5,
+
+        # ---- legend ----
+        'legend.frameon': True,
+        'legend.framealpha': 0.95,
+        'legend.borderpad': 1.0,
+        'legend.handlelength': 2.8,
+        'legend.handletextpad': 1.0,
+
+        # ---- grid ----
+        'grid.linewidth': 1.4,
+        'grid.alpha': 0.35,
+    })
+
     # Compute statistics (mean and quartiles)
-    stats1 = data1.groupby(x)[y].agg(['mean', lambda q: q.quantile(0.25), lambda q: q.quantile(0.75)]).reset_index()
-    stats1.columns = [x, "mean", "q25", "q75"]  # Rename columns
-    stats2 = data2.groupby(x)[y].agg(['mean', lambda q: q.quantile(0.25), lambda q: q.quantile(0.75)]).reset_index()
-    stats2.columns = [x, "mean", "q25", "q75"]
+    stats1 = (
+        data1
+        .groupby(x)[y]
+        .agg(
+            mean="mean",
+            sd="std",
+            n="count",
+        )
+        .reset_index()
+    )
+
+    stats2 = (
+        data2
+        .groupby(x)[y]
+        .agg(
+            mean="mean",
+            sd="std",
+            n="count",
+        )
+        .reset_index()
+    )
 
     # # Get unique cultivars and treatments
     # unique_hues = df[hue].unique()
     # unique_x = df[x].unique()
 
     # Create figure
-    plt.figure(figsize=(12, 6))
+    plt.figure(figsize=(14, 7))
 
-    # Plot first experiment
-    plt.errorbar(stats1[x], stats1["mean"], yerr=[stats1["mean"] - stats1["q25"], stats1["q75"] - stats1["mean"]],
-                 fmt='o-', capsize=5, label=f"Exp. #1 ({y})", color='blue')
+    plt.errorbar(
+        stats1[x],
+        stats1["mean"],
+        yerr=stats1["sd"],  # symmetric error bars
+        fmt="o-",
+        capsize=5,
+        label="Exp. #1",
+        color="blue"
+    )
 
-    # Plot second experiment
-    plt.errorbar(stats2[x], stats2["mean"], yerr=[stats2["mean"] - stats2["q25"], stats2["q75"] - stats2["mean"]],
-                 fmt='o-', capsize=5, label=f"Exp. #2 ({y})", color='red')
+    plt.errorbar(
+        stats2[x],
+        stats2["mean"],
+        yerr=stats2["sd"],
+        fmt="o-",
+        capsize=5,
+        label="Exp. #2",
+        color="red"
+    )
 
-    # Annotate Tukey groups **above Q75**
+    # Annotate Tukey groups **above Mean + SD**
+    y_range = (
+            max((stats1["mean"] + stats1["sd"]).max(),
+                (stats2["mean"] + stats2["sd"]).max())
+            -
+            min((stats1["mean"] - stats1["sd"]).min(),
+                (stats2["mean"] - stats2["sd"]).min())
+    )
+
+    dy = 0.04 * y_range  # vertical padding
+
     for i, row in stats1.iterrows():
-        plt.text(i + 0.035, row["q75"] - 0.04 * (stats1["q75"].max() - stats1["q25"].min()),
-                 sign_gr1.get(row[x], ""), ha='left')
+        plt.text(
+            i + 0.035,
+            row["mean"] + row["sd"] - dy - 0.02,
+            sign_gr1.get(row[x], ""),
+            ha="left",
+            va="bottom"
+        )
 
     for i, row in stats2.iterrows():
-        plt.text(i + 0.035, row["q75"] - 0.04 * (stats2["q75"].max() - stats2["q25"].min()),
-                 sign_gr2.get(row[x], ""), ha='left')
+        plt.text(
+            i + 0.035,
+            row["mean"] + row["sd"] + dy,
+            sign_gr2.get(row[x], ""),
+            ha="left",
+            va="bottom"
+        )
 
     # Labels & title
-    plt.xlabel(x.replace("_", " ").title() + (f", {x_units}" if x_units else ""))
-    plt.ylabel(y.replace("_", " ").title() + (f", {y_units}" if y_units else ""))
-    plt.title(f"{y.replace('_', ' ').title()} by {x.replace('_', ' ').title()}")
-    plt.legend()
+    plt.xlabel("Treatment")
+    plt.ylabel("Yield (g/plant)")
+    plt.title("Yield within LR treatments in experiments")
+    # plt.legend(loc="upper left",
+    #            bbox_to_anchor=(1.00, 1.00))
     plt.grid(True)
-
+    plt.tight_layout()
     # Save or Show
     if savefig:
         plt.savefig(filepath, dpi=dpi)
@@ -749,3 +921,465 @@ def plot_multiple_scatterplots(df: pd.DataFrame,
     # Show plot
     plt.show()
 
+
+
+def plot_boxplot_pairs_spec(data1: pd.DataFrame,
+                       data2: pd.DataFrame,
+                       sign_gr1: dict,
+                       sign_gr2: dict,
+                       x: str,
+                       y: str,
+                       hue: str,
+                       x_units: str = None,
+                       y_units: str = None,
+                       hue_units: str = None,
+                       savefig: bool = False,
+                       filepath: str = None,
+                       dpi: int = 300):
+    """
+    Paired boxplots for 2 experiments
+    :param data1: Dataframe of Exp. #1
+    :param data2: Dataframe of Exp. #2
+    :param sign_gr1: Dictionary that holds the results of a Tukey's HSD for Exp. #1 generated by get_tukey_significance_groups()
+    :param sign_gr2: Dictionary that holds the results of a Tukey's HSD for Exp. #2 generated by get_tukey_significance_groups()
+    :param x: The parameter by which the boxes will be plotted
+    :param y: The plotted parameter
+    :param hue: The parameter that colors the dots in the scatter. Usually, x and hue are interchangeable
+    :param x_units: The units of the x-axis
+    :param y_units: The units of the y-axis
+    :param hue_units: The units of the coloring parameter:
+    :param savefig: If specified, will save the figure
+    :param filepath: The path to save the plot
+    :param dpi: The dpi of the plot
+    :return: Builds a boxplot plot
+    """
+
+    plt.rcParams.update({
+        'font.size': 28,  # base text
+        'axes.titlesize': 28,
+        'axes.labelsize': 28,
+        'xtick.labelsize': 28,
+        'ytick.labelsize': 28,
+        'legend.fontsize': 28,
+        'legend.title_fontsize': 28,
+    })
+    plt.rcParams.update({
+        # ---- lines ----
+        'lines.linewidth': 2.8,
+        'lines.markersize': 9,
+
+        # ---- axes ----
+        'axes.linewidth': 2.5,  # axis spines
+        'axes.titlepad': 18,
+        'axes.labelpad': 14,
+
+        # ---- ticks ----
+        'xtick.major.width': 2.2,
+        'ytick.major.width': 2.2,
+        'xtick.major.size': 8,
+        'ytick.major.size': 8,
+        'xtick.minor.width': 1.8,
+        'ytick.minor.width': 1.8,
+        'xtick.minor.size': 5,
+        'ytick.minor.size': 5,
+
+        # ---- legend ----
+        'legend.frameon': True,
+        'legend.framealpha': 0.95,
+        'legend.borderpad': 1.0,
+        'legend.handlelength': 2.8,
+        'legend.handletextpad': 1.0,
+
+        # ---- grid ----
+        'grid.linewidth': 1.4,
+        'grid.alpha': 0.35,
+    })
+    # sns.set_theme(style="whitegrid")
+
+    # --- Cultivar name mapping (added) ---
+    name_map = {
+        "hahms": "Hahms Gelbe",
+        "hahms gelbe": "Hahms Gelbe",
+        "mohammed": "Mohammed",
+        "red_robin": "Red Robin",
+        "red robin": "Red Robin",
+    }
+    def _map_col(df, col):
+        if col in df.columns:
+            df = df.copy()
+            df[col] = (df[col].astype(str).str.strip().str.lower().map(name_map)
+                       .fillna(df[col]))
+        return df
+
+    def _map_tukey_dict(d):
+        return {name_map.get(str(k).strip().lower(), k): v for k, v in d.items()}
+
+    # Map cultivar names in data if applicable
+    if x == "cultivar":
+        data1 = _map_col(data1, "cultivar")
+        data2 = _map_col(data2, "cultivar")
+        # Determine a consistent x order
+        seen = set()
+        for df_ in (data1, data2):
+            if "cultivar" in df_.columns:
+                seen.update(df_["cultivar"].dropna().unique().tolist())
+        x_order = [c for c in ["Mohammed", "Hahms Gelbe", "Red Robin"] if c in seen]
+    else:
+        x_order = None
+
+    if hue == "cultivar":
+        data1 = _map_col(data1, "cultivar")
+        data2 = _map_col(data2, "cultivar")
+        seen_h = set()
+        for df_ in (data1, data2):
+            if "cultivar" in df_.columns:
+                seen_h.update(df_["cultivar"].dropna().unique().tolist())
+        hue_order = [c for c in ["Hahms Gelbe", "Mohammed", "Red Robin"] if c in seen_h]
+    else:
+        hue_order = None
+
+    # Remap Tukey groups so annotations match mapped labels
+    sign_gr1 = _map_tukey_dict(sign_gr1)
+    sign_gr2 = _map_tukey_dict(sign_gr2)
+    # --- end mapping additions ---
+
+    # Create a figure with two subplots side by side
+    fig, axes = plt.subplots(1, 2, figsize=(20, 8), sharey=True)
+    # Set font size
+    plt.rcParams.update({'font.size': 32})
+
+    # Boxplot 1: Experiment 1
+    sns.boxplot(
+        ax=axes[0],
+        data=data1,
+        x=x,
+        y=y,
+        color="white",
+        showfliers=False,
+        order=x_order, # added
+        legend=False,
+        width=0.6,
+        linewidth=3
+    )
+    sns.stripplot(
+        ax=axes[0],
+        data=data1,
+        x=x,
+        y=y,
+        hue=hue,
+        palette='Set1',
+        dodge=True,
+        size=10,
+        alpha=0.7,
+        order=x_order,      # added
+        hue_order=hue_order, # added
+        legend=False
+    )
+
+    # Boxplot 2: Experiment 2
+    sns.boxplot(
+        ax=axes[1],
+        data=data2,
+        x=x,
+        y=y,
+        color="white",
+        showfliers=False,
+        order=x_order, # added
+        legend=False,
+        width=0.6,
+        linewidth=3
+    )
+    sns.stripplot(
+        ax=axes[1],
+        data=data2,
+        x=x,
+        y=y,
+        hue=hue,
+        palette='Set1',
+        dodge=True,
+        size=10,
+        alpha=0.7,
+        order=x_order,      # added
+        hue_order=hue_order, # added
+        legend=False
+    )
+
+    # Set a position for Tukey's notation
+    ylim_left = axes[0].get_ylim()
+    ylim_right = axes[1].get_ylim()
+    ylim_max = max(ylim_left[1], ylim_right[1])
+    ylim_min = min(ylim_left[0], ylim_right[0])
+    y_offset = ylim_max - (ylim_max - ylim_min) * 0.12
+
+    # Determine x tick labels actually plotted (respect mapping/order)
+    x_vals_1 = x_order if x_order is not None else list(data1[x].unique())
+    x_vals_2 = x_order if x_order is not None else list(data2[x].unique())
+
+    # Add Tukey group annotations for Experiment 1
+    for i, value in enumerate(x_vals_1):
+        if value in sign_gr1:
+            axes[0].text(
+                i,
+                y_offset,
+                sign_gr1[value],
+                horizontalalignment='center',
+                fontsize=28,
+                color='black'
+            )
+
+    # Add Tukey group annotations for Experiment 2
+    for i, value in enumerate(x_vals_2):
+        if value in sign_gr2:
+            axes[1].text(
+                i,
+                y_offset,
+                sign_gr2[value],
+                horizontalalignment='center',
+                fontsize=28,
+                color='black'
+            )
+
+    # Format text
+    if y_units:
+        y_formatted = f"{y.replace('_', ' ').title()}, {y_units}"
+    else:
+        y_formatted = y.replace('_', ' ').title()
+    if x_units:
+        x_formatted = f"{x.replace('_', ' ').title()}, {x_units}"
+    else:
+        x_formatted = x.replace('_', ' ').title()
+    if hue_units:
+        hue_formatted = f"{hue.replace('_', ' ').title()}, {y_units}"
+    else:
+        hue_formatted = hue.replace('_', ' ').title()
+
+    # Create plot elements
+    axes[0].set_title(f"Yield (control plants)\nin different cultivars (Exp. #1)")
+    axes[0].set_xlabel(f"{x_formatted}")
+    axes[0].set_ylabel(f"Yield (g/plant)")
+    # axes[0].legend(title=f"{hue_formatted}",
+    #                loc='upper right',
+    #                bbox_to_anchor=(1, 0.95))
+    axes[0].grid(axis='y', linestyle='--', alpha=0.7)
+
+    axes[1].set_title(f"Yield (control plants)\nin different cultivars (Exp. #2)")
+    axes[1].set_xlabel(f"{x_formatted}")
+    axes[1].set_ylabel("")
+    # axes[1].legend(title=f"{hue_formatted}",
+    #                loc='upper right',
+    #                bbox_to_anchor=(1, 0.95))
+    axes[1].grid(axis='y', linestyle='--', alpha=0.7)
+
+    # Adjust layout and display the plots
+    plt.tight_layout()
+
+    if savefig:
+        filepath = os.path.join(filepath, f"boxplot_{y}_{x}.png")
+        plt.savefig(filepath, dpi=dpi)
+    else:
+        plt.show()
+
+
+def plot_single_boxplot_spec(data: pd.DataFrame,
+                        sign_gr: dict,
+                        x: str,
+                        y: str,
+                        hue: str,
+                        x_units: str = None,
+                        y_units: str = None,
+                        hue_units: str = None,
+                        savefig: bool = False,
+                        filepath: str = None,
+                        dpi: int = 300):
+    """
+    Single boxplot for one experiment
+    :param data: Dataframe of the experiment
+    :param sign_gr: Dictionary that holds the results of a Tukey's HSD generated by get_tukey_significance_groups()
+    :param x: The parameter by which the boxes will be plotted
+    :param y: The plotted parameter
+    :param hue: The parameter that colors the dots in the scatter. Usually, x and hue are interchangeable
+    :param x_units: The units of the x-axis
+    :param y_units: The units of the y-axis
+    :param hue_units: The units of the coloring parameter
+    :param savefig: If specified, will save the figure
+    :param filepath: The path to save the plot
+    :param dpi: The dpi of the plot
+    :return: Builds a boxplot plot
+    """
+    plt.rcParams.update({
+        'font.size': 28,  # base text
+        'axes.titlesize': 28,
+        'axes.labelsize': 28,
+        'xtick.labelsize': 28,
+        'ytick.labelsize': 28,
+        'legend.fontsize': 28,
+        'legend.title_fontsize': 28,
+    })
+    plt.rcParams.update({
+        # ---- lines ----
+        'lines.linewidth': 2.8,
+        'lines.markersize': 9,
+
+        # ---- axes ----
+        'axes.linewidth': 2.5,  # axis spines
+        'axes.titlepad': 18,
+        'axes.labelpad': 14,
+
+        # ---- ticks ----
+        'xtick.major.width': 2.2,
+        'ytick.major.width': 2.2,
+        'xtick.major.size': 8,
+        'ytick.major.size': 8,
+        'xtick.minor.width': 1.8,
+        'ytick.minor.width': 1.8,
+        'xtick.minor.size': 5,
+        'ytick.minor.size': 5,
+
+        # ---- legend ----
+        'legend.frameon': True,
+        'legend.framealpha': 0.95,
+        'legend.borderpad': 1.0,
+        'legend.handlelength': 2.8,
+        'legend.handletextpad': 1.0,
+
+        # ---- grid ----
+        'grid.linewidth': 1.4,
+        'grid.alpha': 0.35,
+    })
+    # sns.set_theme(style="whitegrid")
+
+    # --- Cultivar name mapping (added) ---
+    name_map = {
+        "hahms": "Hahms Gelbe",
+        "hahms gelbe": "Hahms Gelbe",
+        "mohammed": "Mohammed",
+        "red_robin": "Red Robin",
+        "red robin": "Red Robin",
+    }
+    # --- Cultivar name mapping (added) ---
+    name_map = {
+        "hahms": "Hahms Gelbe",
+        "hahms gelbe": "Hahms Gelbe",
+        "mohammed": "Mohammed",
+        "red_robin": "Red Robin",
+        "red robin": "Red Robin",
+        'top': 'Top',
+        'middle': 'Middle',
+        'bottom': 'Bottom'
+    }
+    def _map_col(df, col):
+        if col in df.columns:
+            df = df.copy()
+            df[col] = (df[col].astype(str).str.strip().str.lower().map(name_map)
+                       .fillna(df[col]))
+        print(df)
+        return df
+
+    def _map_tukey_dict(d):
+        return {name_map.get(str(k).strip().lower(), k): v for k, v in d.items()}
+
+    # Map cultivar names in data if applicable
+    x_order = None  # default
+
+    if x == "cultivar":
+        data = _map_col(data, "cultivar")
+        seen = set(data["cultivar"].dropna().unique())
+        x_order = [c for c in ["Mohammed", "Hahms Gelbe", "Red Robin"] if c in seen]
+
+    elif x == "leaf_position":
+        data = _map_col(data, "leaf_position")
+        seen = set(data["leaf_position"].dropna().unique())
+        x_order = [c for c in ["Top", "Middle", "Bottom"] if c in seen]
+
+
+    if hue == "cultivar":
+        data = _map_col(data, "cultivar")
+        seen_h = set()
+        if "cultivar" in data.columns:
+            seen_h.update(data["cultivar"].dropna().unique().tolist())
+        hue_order = [c for c in ["Mohammed", "Hahms Gelbe", "Red Robin"] if c in seen_h]
+    else:
+        hue_order = None
+
+    # Remap Tukey groups so annotations match mapped labels
+    sign_gr = _map_tukey_dict(sign_gr)
+    # --- end mapping additions ---
+
+    # Create a formatted string for the labels
+    if y == 'TSS':
+        y_formatted = 'TSS'
+    elif y == 'pH':
+        y_formatted = 'pH'
+    elif y == 'Edyn':
+        y_formatted = 'Transpiration'
+    elif y == 'Adyn':
+        y_formatted = 'Carbon assimilation'
+    elif y == 'gsw':
+        y_formatted = 'Stomatal conductance'
+    else:
+        y_formatted = f"{y.replace('_', ' ').title()}"
+    # else:
+    #     y_formatted = y.replace('_', ' ').title()
+    if x_units:
+        x_formatted = f"{x.replace('_', ' ').title()}, {x_units}"
+    else:
+        x_formatted = x.replace('_', ' ').title()
+    if hue_units:
+        hue_formatted = f"{hue.replace('_', ' ').title()}, {hue_units}"
+    else:
+        hue_formatted = hue.replace('_', ' ').title()
+
+    # Create the plot
+    plt.figure(figsize=(10, 8))
+    sns.boxplot(
+        data=data,
+        x=x,
+        y=y,
+        color="white",
+        showfliers=False,
+        order=x_order, # added
+        legend=False,
+        width=0.6,
+        linewidth=3,
+    )
+    sns.stripplot(
+        data=data,
+        x=x,
+        y=y,
+        hue=hue,
+        palette='Set1',
+        dodge=False,
+        jitter=0.1,
+        size=10,
+        alpha=0.7,
+        legend=False
+    )
+
+    # Add Tukey group annotations
+    ax = plt.gca()
+    ylim = ax.get_ylim()  # Get y-axis limits
+    y_offset = ylim[1] - (ylim[1] - ylim[0]) * 0.1  # Adjust position as a percentage of the axis range
+    # Get the actual order drawn on the axes
+    ticks = ax.get_xticks()
+    labels = [t.get_text() for t in ax.get_xticklabels()]
+
+    for xpos, lab in zip(ticks, labels):
+        ax.text(xpos, y_offset, sign_gr[lab], ha="center", fontsize=26, color="black")
+
+
+    plt.title(f"{y_formatted} within LR treatments,\ncontrol only")
+    plt.xlabel(f"Cultivar")
+    if y == 'pH':
+        plt.ylabel(y_formatted)
+    else:
+        plt.ylabel(f"{y_formatted} ({y_units})")
+    # plt.legend(title=f"{hue_formatted}", loc='upper right', bbox_to_anchor=(1, 0.95))
+    plt.grid(axis='y', linestyle='--', alpha=0.7)
+    plt.xticks()
+    plt.tight_layout()
+
+    if savefig:
+        filepath = os.path.join(filepath, f"boxplot_{y}_{x}.png")
+        plt.savefig(filepath, dpi=dpi)
+    else:
+        plt.show()

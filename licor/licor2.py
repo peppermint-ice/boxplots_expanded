@@ -4,22 +4,45 @@ import matplotlib.pyplot as plt
 import seaborn as sns
 import plotting_stats as plst
 from collections import defaultdict
+from config import paths
 import os
 
 
 if __name__ == '__main__':
-    data_folder_path = 'C:/Users/dusen/Documents/PhD/Fruit Quality'
-    file_name = 'fruit_quality.csv'
-    categories = ['treatment']
 
-    file_path = os.path.join(data_folder_path, file_name)
-    df = pd.read_csv(file_path)
+    season = 'winter'
+    parameter = 'Adyn'
+
+    if season == 'winter':
+        season_n = 'Exp. #1'
+    else:
+        season_n = 'Exp. #2'
+
+    if parameter == 'Edyn':
+        title = f"Transpiration in different layers under treatments ({season_n})"
+        ylabel = "Transpiration (mmol m-2 s-1)"
+    elif parameter == 'Adyn':
+        title = f"Carbon assimilation in different layers under treatments ({season_n})"
+        ylabel = "Carbon assimilation (µmol m-2 s-1)"
+    elif parameter == 'gsw':
+        title = f"Stomatal conductance in different layers under treatments ({season_n})"
+        ylabel = "Stomatal conductance (mol m-2 s-1)"
+
+
+    df = pd.read_csv(paths["licor"])
+    df = df[(df["season"] == "summer")].copy()
+
+    df = df[df['treatment'] == 'C'].copy()
     print(df.to_string())
 
-    groups = ['treatment', 'cultivar']
-    values = ['TSS', 'citric_acid']
-    units = {'TSS': '',
-             'citric_acid': ''}
+    groups = ['leaf_position']
+    values = ['Adyn',
+              'Edyn',
+              'gsw']
+    units = {'Adyn': 'µmol m-2 s-1',
+              'Edyn': 'mmol m-2 s-1',
+              'gsw': 'µmol m-2 s-1'
+             }
 
     # Set font size
     plt.rcParams.update({'font.size': 16})
@@ -58,12 +81,13 @@ if __name__ == '__main__':
             else:
                 hue = 'treatment'
 
-            plst.plot_single_boxplot(df,
-                                     sign_grs[group][value],
-                                     x=group,
-                                     y=value,
-                                     hue=hue,
-                                     hue_units=units[value])
+            plst.plot_single_boxplot_spec(df,
+                                          sign_grs[group][value],
+                                          x=group,
+                                          y=value,
+                                          hue=hue,
+                                          hue_units=units[value],
+                                          y_units=units[value])
 
     plst.plot_multiple_scatterplots(df,
                                     x='treatment',

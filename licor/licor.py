@@ -3,6 +3,7 @@ import matplotlib.pyplot as plt
 import seaborn as sns
 import plotting_stats as plst
 from collections import defaultdict
+from config import paths
 import os
 
 
@@ -68,11 +69,9 @@ def assign_treatment_and_cultivar(plant_number):
 
 
 if __name__ == '__main__':
-    data_folder_path = 'C:/Users/dusen/Documents/PhD/Fruit Quality'
-    file_name = 'licor.csv'
     categories = ['treatment']
 
-    file_path = os.path.join(data_folder_path, file_name)
+    file_path = paths['licor']
     df = pd.read_csv(file_path)
     print(df.to_string())
 
